@@ -287,7 +287,6 @@
 </main>
 
 <script>
-  // --- Built-in Self-Contained Chess Engine (Zero External Dependencies) ---
   const FILES = ['a','b','c','d','e','f','g','h'];
   let boardState = [];
   let turn = 'w';
@@ -312,10 +311,11 @@
     const parts = fen.trim().split(/\s+/);
     const rows = parts[0].split('/');
     if (rows.length !== 8) return false;
-    const nextBoard = Array.from({ length: 8 }, () => Array(8).fill(null));
+    const nextBoard = Array.from({ length: 8 }, function() { return Array(8).fill(null); });
     for (let r = 0; r < 8; r++) {
       let c = 0;
-      for (const ch of rows[r]) {
+      for (let i = 0; i < rows[r].length; i++) {
+        const ch = rows[r][i];
         if (/[1-8]/.test(ch)) {
           c += parseInt(ch, 10);
         } else if (/[prnbqkPRNBQK]/.test(ch)) {
@@ -325,16 +325,16 @@
           return false;
         }
       }
-if (c !== 8) return false;
-}
-boardState = nextBoard;
+      if (c !== 8) return false;
+    }
+    boardState = nextBoard;
 turn = parts[1] === 'b' ? 'b' : 'w';
 moveHistory = [];
 fenSnapshots = [getFEN()];
 return true;
 }
 function getFEN() {
-let rows = [];
+const rows = [];
 for (let r = 0; r < 8; r++) {
 let row = '', empty = 0;
 for (let c = 0; c < 8; c++) {
@@ -347,24 +347,25 @@ row += boardState[r][c];
 if (empty) row += empty;
 rows.push(row);
 }
-return ${rows.join('/')} ${turn} - - 0 1;
+return rows.join('/') + ' ' + turn + ' - - 0 1';
 }
 function resetGame() {
 loadFEN('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
 }
-function getPseudoMovesForSquare(r, c, b = boardState) {
+function getPseudoMovesForSquare(r, c, b) {
+if (!b) b = boardState;
 const p = b[r][c];
 if (!p) return [];
 const color = pieceColor(p);
 const type = p.toLowerCase();
 const moves = [];
-const add = (tr, tc) => {
+function add(tr, tc) {
 if (!inBounds(tr, tc)) return false;
 const target = b[tr][tc];
 if (!target) { moves.push([tr, tc]); return true; }
 if (pieceColor(target) !== color) { moves.push([tr, tc]); }
 return false;
-};
+}
 if (type === 'p') {
 const dir = color === 'w' ? -1 : 1;
 const startRow = color === 'w' ? 6 : 1;
@@ -372,13 +373,15 @@ if (inBounds(r + dir, c) && !b[r + dir][c]) {
 moves.push([r + dir, c]);
 if (r === startRow && !b[r + 2 * dir][c]) moves.push([r + 2 * dir, c]);
 }
-for (const dc of [-1, 1]) {
+[-1, 1].forEach(function(dc) {
 if (inBounds(r + dir, c + dc) && b[r + dir][c + dc] && pieceColor(b[r + dir][c + dc]) !== color) {
 moves.push([r + dir, c + dc]);
 }
-}
+});
 } else if (type === 'n') {
-for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) add(r + dr, c + dc);
+[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(function(d) {
+add(r + d[0], c + d[1]);
+});
 } else if (type === 'k') {
 for (let dr = -1; dr <= 1; dr++) {
 for (let dc = -1; dc <= 1; dc++) {
@@ -389,14 +392,15 @@ if (dr || dc) add(r + dr, c + dc);
 const dirs = [];
 if (type === 'r' || type === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
 if (type === 'b' || type === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
-for (const [dr, dc] of dirs) {
-let tr = r + dr, tc = c + dc;
-while (add(tr, tc)) { tr += dr; tc += dc; }
-}
+dirs.forEach(function(d) {
+let tr = r + d[0], tc = c + d[1];
+while (add(tr, tc)) { tr += d[0]; tc += d[1]; }
+});
 }
 return moves;
 }
-function isKingInCheck(color, b = boardState) {
+function isKingInCheck(color, b) {
+if (!b) b = boardState;
 let kr = -1, kc = -1;
 const kingChar = color === 'w' ? 'K' : 'k';
 for (let r = 0; r < 8; r++) {
@@ -410,26 +414,30 @@ for (let r = 0; r < 8; r++) {
 for (let c = 0; c < 8; c++) {
 if (pieceColor(b[r][c]) === opp) {
 const attacks = getPseudoMovesForSquare(r, c, b);
-if (attacks.some(([ar, ac]) => ar === kr && ac === kc)) return true;
+for (let i = 0; i < attacks.length; i++) {
+if (attacks[i][0] === kr && attacks[i][1] === kc) return true;
+}
 }
 }
 }
 return false;
 }
 function getLegalMoves(fromSq) {
-const [r, c] = sqToRC(fromSq);
+const rc = sqToRC(fromSq);
+const r = rc[0], c = rc[1];
 const p = boardState[r][c];
 if (!p || pieceColor(p) !== turn) return [];
 const pseudo = getPseudoMovesForSquare(r, c);
 const legal = [];
-for (const [tr, tc] of pseudo) {
-const copy = boardState.map(row => [...row]);
+pseudo.forEach(function(dest) {
+const tr = dest[0], tc = dest[1];
+const copy = boardState.map(function(row) { return row.slice(); });
 copy[tr][tc] = copy[r][c];
 copy[r][c] = null;
 if (!isKingInCheck(turn, copy)) {
 legal.push(rcToSq(tr, tc));
 }
-}
+});
 return legal;
 }
 function getAllLegalMoves() {
@@ -438,10 +446,10 @@ for (let r = 0; r < 8; r++) {
 for (let c = 0; c < 8; c++) {
 if (pieceColor(boardState[r][c]) === turn) {
 const from = rcToSq(r, c);
-for (const to of getLegalMoves(from)) {
-const [tr, tc] = sqToRC(to);
-all.push({ from, to, piece: boardState[r][c], captured: boardState[tr][tc] });
-}
+getLegalMoves(from).forEach(function(to) {
+const dest = sqToRC(to);
+all.push({ from: from, to: to, piece: boardState[r][c], captured: boardState[dest[0]][dest[1]] });
+});
 }
 }
 }
@@ -449,16 +457,17 @@ return all;
 }
 function makeMove(fromSq, toSq) {
 const legal = getLegalMoves(fromSq);
-if (!legal.includes(toSq)) return null;
-const [fr, fc] = sqToRC(fromSq);
-const [tr, tc] = sqToRC(toSq);
-const piece = boardState[fr][fc];
-const captured = boardState[tr][tc];
-boardState[tr][tc] = piece;
-boardState[fr][fc] = null;
-if (piece === 'P' && tr === 0) boardState[tr][tc] = 'Q';
-if (piece === 'p' && tr === 7) boardState[tr][tc] = 'q';
-const label = ${piece.toUpperCase() === 'P' ? '' : piece.toUpperCase()}${captured ? 'x' : ''}${toSq};
+if (legal.indexOf(toSq) === -1) return null;
+const src = sqToRC(fromSq);
+const dst = sqToRC(toSq);
+const piece = boardState[src[0]][src[1]];
+const captured = boardState[dst[0]][dst[1]];
+boardState[dst[0]][dst[1]] = piece;
+boardState[src[0]][src[1]] = null;
+if (piece === 'P' && dst[0] === 0) boardState[dst[0]][dst[1]] = 'Q';
+if (piece === 'p' && dst[0] === 7) boardState[dst[0]][dst[1]] = 'q';
+const prefix = piece.toUpperCase() === 'P' ? '' : piece.toUpperCase();
+const label = prefix + (captured ? 'x' : '') + toSq;
 moveHistory.push({ from: fromSq, to: toSq, san: label });
 turn = turn === 'w' ? 'b' : 'w';
 fenSnapshots.push(getFEN());
@@ -469,30 +478,29 @@ if (fenSnapshots.length <= 1) return;
 fenSnapshots.pop();
 moveHistory.pop();
 const prev = fenSnapshots[fenSnapshots.length - 1];
-const savedHist = [...moveHistory];
-const savedSnaps = [...fenSnapshots];
+const savedHist = moveHistory.slice();
+const savedSnaps = fenSnapshots.slice();
 loadFEN(prev);
 moveHistory = savedHist;
 fenSnapshots = savedSnaps;
 }
-// --- Audio & Gamification State ---
 let soundEnabled = true;
 let audioCtx = null;
-function playTone(freq, type = 'sine', duration = 0.12) {
+function playTone(freq, type, duration) {
 if (!soundEnabled) return;
 try {
 if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 if (audioCtx.state === 'suspended') audioCtx.resume();
 const osc = audioCtx.createOscillator();
 const gain = audioCtx.createGain();
-osc.type = type;
+osc.type = type || 'sine';
 osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
 gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (duration || 0.12));
 osc.connect(gain);
 gain.connect(audioCtx.destination);
 osc.start();
-osc.stop(audioCtx.currentTime + duration);
+osc.stop(audioCtx.currentTime + (duration || 0.12));
 } catch (e) {}
 }
 function toggleSound() {
@@ -513,7 +521,7 @@ title: 'Unit 1: Back-Rank Checkmate',
 tag: '+25 XP',
 fen: '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1',
 from: 'a1', to: 'a8',
-prompt: 'Black’s king is trapped behind its pawns! Tap the Rook on a1, then tap a8.'
+prompt: 'Black king is trapped behind its pawns! Tap the Rook on a1, then tap a8.'
 },
 {
 title: 'Unit 2: Royal Knight Fork',
@@ -530,7 +538,7 @@ from: 'e2', to: 'b5',
 prompt: 'Deliver a sharp diagonal check! Tap the Bishop on e2, then tap b5.'
 },
 {
-title: 'Unit 4: Scholar’s Mate Trap',
+title: 'Unit 4: Scholar Mate Trap',
 tag: '+25 XP',
 fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
 from: 'h5', to: 'f7',
@@ -549,9 +557,9 @@ fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2',
 hint: 'Black fights for the center asymmetrically with 1...c5.'
 },
 {
-name: 'Queen’s Gambit',
+name: 'Queen Gambit',
 fen: 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2',
-hint: 'White offers the c4 wing pawn to deflect Black’s central d5 pawn.'
+hint: 'White offers the c4 wing pawn to deflect Black central d5 pawn.'
 }
 ];
 let activePuzzle = LESSONS[0];
@@ -583,7 +591,7 @@ win: 'Oh look, you actually found the right square. Gold star for you.',
 fail: 'Bold strategy. Completely wrong, of course, but very bold.'
 }
 };
-function sayCoach(msg, mood = 'neutral') {
+function sayCoach(msg, mood) {
 document.getElementById('coachPersonaLabel').textContent = COACH_LINES[coachPersona].name;
 document.getElementById('coachText').textContent = msg;
 const owl = document.getElementById('owlAvatar');
@@ -595,7 +603,7 @@ const el = document.createElement('div');
 el.className = 'confetti';
 el.textContent = '🎉✨🦉✨🎉';
 document.getElementById('boardContainer').appendChild(el);
-setTimeout(() => el.remove(), 950);
+setTimeout(function() { el.remove(); }, 950);
 }
 }
 function updateStatsUI() {
@@ -609,33 +617,35 @@ boardEl.innerHTML = '';
 const legalMoves = selectedSq ? getLegalMoves(selectedSq) : [];
 for (let r = 0; r < 8; r++) {
 for (let c = 0; c < 8; c++) {
-const sqName = rcToSq(r, c);
+(function(row, col) {
+const sqName = rcToSq(row, col);
 const sqEl = document.createElement('div');
-sqEl.className = sq ${(r + c) % 2 === 0 ? 'light' : 'dark'};
+sqEl.className = 'sq ' + ((row + col) % 2 === 0 ? 'light' : 'dark');
 if (selectedSq === sqName) sqEl.classList.add('selected');
 if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) sqEl.classList.add('last-move');
-if (legalMoves.includes(sqName)) sqEl.classList.add('hint');
-if (c === 0) {
+if (legalMoves.indexOf(sqName) !== -1) sqEl.classList.add('hint');
+if (col === 0) {
 const rl = document.createElement('span');
 rl.className = 'coord-label coord-rank';
-rl.textContent = 8 - r;
+rl.textContent = 8 - row;
 sqEl.appendChild(rl);
 }
-if (r === 7) {
+if (row === 7) {
 const fl = document.createElement('span');
 fl.className = 'coord-label coord-file';
-fl.textContent = FILES[c];
+fl.textContent = FILES[col];
 sqEl.appendChild(fl);
 }
-const p = boardState[r][c];
+const p = boardState[row][col];
 if (p) {
 const span = document.createElement('span');
 span.textContent = PIECE_SETS[pieceTheme][p];
 span.className = pieceColor(p) === 'w' ? 'piece-w' : 'piece-b';
 sqEl.appendChild(span);
 }
-sqEl.onclick = () => handleSquareClick(sqName);
+sqEl.onclick = function() { handleSquareClick(sqName); };
 boardEl.appendChild(sqEl);
+})(r, c);
 }
 }
 }
@@ -647,15 +657,15 @@ blindfoldScore++;
 xp += 5;
 updateStatsUI();
 pickNewCoordinate();
-sayCoach(Spot on! Score: ${blindfoldScore}. Now tap ${targetCoord.toUpperCase()}!, 'win');
+sayCoach('Spot on! Score: ' + blindfoldScore + '. Now tap ' + targetCoord.toUpperCase() + '!', 'win');
 } else {
 playTone(180, 'sawtooth', 0.2);
-sayCoach(That was ${sq.toUpperCase()}. Look for ${targetCoord.toUpperCase()}!);
+sayCoach('That was ' + sq.toUpperCase() + '. Look for ' + targetCoord.toUpperCase() + '!');
 }
 return;
 }
-const [r, c] = sqToRC(sq);
-const clickedPiece = boardState[r][c];
+const rc = sqToRC(sq);
+const clickedPiece = boardState[rc[0]][rc[1]];
 if (!selectedSq) {
 if (clickedPiece && pieceColor(clickedPiece) === turn) {
 selectedSq = sq;
@@ -685,13 +695,13 @@ xp += 25;
 if (currentMode === 'rush') rushScore++;
 updateStatsUI();
 sayCoach(COACH_LINES[coachPersona].win, 'win');
-if (currentMode === 'rush') setTimeout(() => loadRandomPuzzle(), 750);
+if (currentMode === 'rush') setTimeout(loadRandomPuzzle, 750);
 } else {
 playTone(180, 'sawtooth', 0.22);
 hearts = Math.max(0, hearts - 1);
 updateStatsUI();
 sayCoach(COACH_LINES[coachPersona].fail);
-setTimeout(() => { undoLastMove(); lastMove = null; renderBoard(); }, 600);
+setTimeout(function() { undoLastMove(); lastMove = null; renderBoard(); }, 600);
 }
 } else if (currentMode === 'play') {
 updateMoveLog();
@@ -711,7 +721,7 @@ let chosen;
 if (botLevel === 'beginner') {
 chosen = moves[Math.floor(Math.random() * moves.length)];
 } else {
-const caps = moves.filter(m => m.captured);
+const caps = moves.filter(function(m) { return m.captured; });
 chosen = caps.length > 0 ? caps[Math.floor(Math.random() * caps.length)] : moves[Math.floor(Math.random() * moves.length)];
 }
 const res = makeMove(chosen.from, chosen.to);
@@ -728,7 +738,8 @@ const logEl = document.getElementById('moveLog');
 if (!logEl) return;
 let out = '';
 for (let i = 0; i < moveHistory.length; i += 2) {
-out += ${Math.floor(i/2)+1}. ${moveHistory[i].san} ${moveHistory[i+1] ? moveHistory[i+1].san : ''}  ;
+const m2 = moveHistory[i + 1] ? moveHistory[i + 1].san : '';
+out += (Math.floor(i / 2) + 1) + '. ' + moveHistory[i].san + ' ' + m2 + '  ';
 }
 logEl.textContent = out || 'No moves yet.';
 }
@@ -739,65 +750,62 @@ lastMove = null;
 clearInterval(rushTimer);
 document.getElementById('chessBoard').classList.remove('blindfold');
 if (btnEl) {
-document.querySelectorAll('nav .tab-btn').forEach(b => b.classList.remove('active'));
+const btns = document.querySelectorAll('nav .tab-btn');
+for (let i = 0; i < btns.length; i++) btns[i].classList.remove('active');
 btnEl.classList.add('active');
 }
 const panel = document.getElementById('sidePanel');
 if (mode === 'lessons') {
 loadLesson(0);
-panel.innerHTML = `
-Bite-Sized Tactics
-Tap a lesson below, then tap your piece and destination square.
-${LESSONS.map((l, idx) => <div class="lesson-item" onclick="loadLesson(${idx})"> <strong>${l.title}</strong> <span class="badge">${l.tag}</span> </div>).join('')}
-; } else if (mode === 'rush') { rushSeconds = 60; rushScore = 0; loadRandomPuzzle(); panel.innerHTML = 
-⏱️ Timed Puzzle Rush
-Solve as many puzzles as possible in 60 seconds!
-⏳ Time: 60s  |  ✅ Solved: 0
-Restart Rush
-; rushTimer = setInterval(() => { rushSeconds--; const c = document.getElementById('rushClock'); const s = document.getElementById('rushCount'); if (c) c.textContent = rushSeconds + 's'; if (s) s.textContent = rushScore; if (rushSeconds <= 0) { clearInterval(rushTimer); sayCoach(Time's up! You solved ${rushScore} puzzles!, 'win'); } }, 1000); } else if (mode === 'openings') { loadOpening(0); panel.innerHTML = 
-📖 Opening Repertoire
-Study classic chess openings and play out lines on the board.
-${OPENINGS.map((o, i) => <div class="lesson-item" onclick="loadOpening(${i})"> <strong>${o.name}</strong> <span class="badge">Study</span> </div>).join('')}
-; } else if (mode === 'play') { resetGame(); renderBoard(); sayCoach('Your turn! Tap any White piece to begin.'); panel.innerHTML = 
-🤖 Practice Match
-Bot Difficulty
-🐣 Hatchling (Random Moves)
-🦉 Club Owl (Tactical Captures)
-
-
-New Match
-Undo Turn
-
-No moves yet.
-; } else if (mode === 'blindfold') { resetGame(); document.getElementById('chessBoard').classList.add('blindfold'); renderBoard(); pickNewCoordinate(); sayCoach(Tap square ${targetCoord.toUpperCase()} without seeing the pieces!); panel.innerHTML = 
-🙈 Blindfold Coordinate Drill
-Tap the target square on the blank board to sharpen board vision.
-🎯 Target: ${targetCoord.toUpperCase()}
-Show / Hide Pieces
-; } else if (mode === 'sandbox') { reviewIndex = fenSnapshots.length - 1; sayCoach('Paste any FEN position or step through your game moves.'); panel.innerHTML = 
-🛠️ FEN Sandbox & Review
-FEN Position
-Load FEN
-Move-by-Move Review
-◀ Prev
-Next ▶
-
-
-; updateMoveLog(); } else if (mode === 'themes') { renderBoard(); sayCoach('Customize your board colors and my coaching style!'); panel.innerHTML = 
-🎨 Themes & Coach
-Board Colors
-Tournament Green
-Ocean Ice Blue
-Classic Walnut Wood
-Piece Style
-Outlined Classic
-High-Contrast Solid
-Coach Personality
-🦉 Professor Hoot (Encouraging)
-🦅 Grandmaster Talon (Rival)
-🦚 Duchess Owlet (Sarcastic)
-
-`;
+let html = 'Bite-Sized TacticsTap a lesson below, then tap your piece and destination square.';
+LESSONS.forEach(function(l, idx) {
+html += '' + l.title + '' + l.tag + '';
+});
+panel.innerHTML = html;
+} else if (mode === 'rush') {
+rushSeconds = 60;
+rushScore = 0;
+loadRandomPuzzle();
+panel.innerHTML = '⏱️ Timed Puzzle RushSolve as many puzzles as possible in 60 seconds!⏳ Time: 60s  |  ✅ Solved: 0Restart Rush';
+rushTimer = setInterval(function() {
+rushSeconds--;
+const c = document.getElementById('rushClock');
+const s = document.getElementById('rushCount');
+if (c) c.textContent = rushSeconds + 's';
+if (s) s.textContent = rushScore;
+if (rushSeconds <= 0) {
+clearInterval(rushTimer);
+sayCoach('Time up! You solved ' + rushScore + ' puzzles!', 'win');
+}
+}, 1000);
+} else if (mode === 'openings') {
+loadOpening(0);
+let html = '📖 Opening RepertoireStudy classic chess openings and play out lines on the board.';
+OPENINGS.forEach(function(o, i) {
+html += '' + o.name + 'Study';
+});
+panel.innerHTML = html;
+} else if (mode === 'play') {
+resetGame();
+renderBoard();
+sayCoach('Your turn! Tap any White piece to begin.');
+panel.innerHTML = '🤖 Practice MatchBot Difficulty🐣 Hatchling (Random Moves)🦉 Club Owl (Tactical Captures)New MatchUndo TurnNo moves yet.';
+} else if (mode === 'blindfold') {
+resetGame();
+document.getElementById('chessBoard').classList.add('blindfold');
+renderBoard();
+pickNewCoordinate();
+sayCoach('Tap square ' + targetCoord.toUpperCase() + ' without seeing the pieces!');
+panel.innerHTML = '🙈 Blindfold Coordinate DrillTap the target square on the blank board to sharpen board vision.🎯 Target: ' + targetCoord.toUpperCase() + 'Show / Hide Pieces';
+} else if (mode === 'sandbox') {
+reviewIndex = fenSnapshots.length - 1;
+sayCoach('Paste any FEN position or step through your game moves.');
+panel.innerHTML = '🛠️ FEN Sandbox & ReviewFEN PositionLoad FENMove-by-Move Review◀ PrevNext ▶';
+updateMoveLog();
+} else if (mode === 'themes') {
+renderBoard();
+sayCoach('Customize your board colors and my coaching style!');
+panel.innerHTML = '🎨 Themes & CoachBoard ColorsTournament GreenOcean Ice BlueClassic Walnut WoodPiece StyleOutlined ClassicHigh-Contrast SolidCoach Personality🦉 Professor Hoot (Encouraging)🦅 Grandmaster Talon (Rival)🦚 Duchess Owlet (Sarcastic)';
 }
 }
 function loadLesson(idx) {
@@ -816,10 +824,10 @@ const op = OPENINGS[idx];
 loadFEN(op.fen);
 lastMove = null;
 renderBoard();
-sayCoach(${op.name}: ${op.hint});
+sayCoach(op.name + ': ' + op.hint);
 }
 function pickNewCoordinate() {
-targetCoord = FILES[Math.floor(Math.random()*8)] + (Math.floor(Math.random()*8) + 1);
+targetCoord = FILES[Math.floor(Math.random() * 8)] + (Math.floor(Math.random() * 8) + 1);
 const disp = document.getElementById('targetSqDisplay');
 if (disp) disp.textContent = targetCoord.toUpperCase();
 }
@@ -836,14 +844,14 @@ sayCoach('Invalid FEN format.');
 function stepReview(dir) {
 if (fenSnapshots.length <= 1) return;
 reviewIndex = Math.max(0, Math.min(fenSnapshots.length - 1, reviewIndex + dir));
-const savedHist = [...moveHistory];
-const savedSnaps = [...fenSnapshots];
+const savedHist = moveHistory.slice();
+const savedSnaps = fenSnapshots.slice();
 loadFEN(savedSnaps[reviewIndex]);
 moveHistory = savedHist;
 fenSnapshots = savedSnaps;
 lastMove = reviewIndex > 0 ? moveHistory[reviewIndex - 1] : null;
 renderBoard();
-sayCoach(Move ${reviewIndex} of ${fenSnapshots.length - 1});
+sayCoach('Move ' + reviewIndex + ' of ' + (fenSnapshots.length - 1));
 }
 function setBoardTheme(theme) {
 const root = document.documentElement.style;
@@ -851,8 +859,7 @@ if (theme === 'green') { root.setProperty('--sq-light', '#eeeed2'); root.setProp
 if (theme === 'blue')  { root.setProperty('--sq-light', '#dee3e6'); root.setProperty('--sq-dark', '#8ca2ad'); }
 if (theme === 'wood')  { root.setProperty('--sq-light', '#f0d9b5'); root.setProperty('--sq-dark', '#b58863'); }
 }
-// Start App Immediately
 switchMode('lessons');
- </script>
+</script>
 </body>
-</html> 
+</html>
