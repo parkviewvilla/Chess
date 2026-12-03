@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HootChess — Gamified Chess Trainer</title>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    :root {
+      --bg: #131f24;
+      --panel: #1a2b32;
+      --border: #2b424c;
+      --text: #f1f7f9;
+      --muted: #8fa6b2;
+      --green: #58cc02;
+      --green-dark: #46a302;
+      --blue: #1cb0f6;
+      --blue-dark: #1485bc;
+      --gold: #ffc800;
+      --red: #ff4b4b;
+      --sq-light: #eeeed2;
+      --sq-dark: #769656;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Stats Bar */
+    header {
+      background: var(--panel);
+      border-bottom: 2px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { font-size: 1.3rem; font-weight: 800; color: var(--green); display: flex; align-items: center; gap: 8px; }
+    .stats { display: flex; gap: 18px; align-items: center; font-weight: 700; }
+    .stat-pill {
+      background: var(--bg);
+      padding: 6px 12px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .xp { color: var(--gold); }
+    .streak { color: #ff9600; }
+    .hearts { color: var(--red); }
+
+    /* Navigation Tabs */
+    nav {
+      display: flex;
+      gap: 8px;
+      padding: 12px 24px;
+      background: #16242a;
+      border-bottom: 2px solid var(--border);
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 2px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--blue); }
+    .tab-btn.active { background: var(--blue); color: #fff; border-color: var(--blue-dark); }
+
+    /* Main Layout */
+    main {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 24px;
+      max-width: 1120px;
+      width: 100%;
+      margin: 24px auto;
+      padding: 0 20px;
+      flex: 1;
+    }
+    @media (max-width: 880px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    /* Board Area */
+    .board-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      position: relative;
+    }
+    .board {
+      width: 100%;
+      max-width: 460px;
+      aspect-ratio: 1 / 1;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 4px solid var(--border);
+      user-select: none;
+    }
+    .sq {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(26px, 5vw, 42px);
+      cursor: pointer;
+      position: relative;
+      transition: background 0.1s;
+    }
+    .sq.light { background: var(--sq-light); color: #111; }
+    .sq.dark { background: var(--sq-dark); color: #111; }
+    .sq.selected { box-shadow: inset 0 0 0 4px var(--gold); }
+    .sq.last-move { background-color: rgba(255, 200, 0, 0.45) !important; }
+    .sq.hint::after {
+      content: '';
+      width: 28%;
+      height: 28%;
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 50%;
+      position: absolute;
+    }
+    .piece-w { color: #ffffff; text-shadow: 0 2px 3px rgba(0,0,0,0.75); }
+    .piece-b { color: #181a1b; text-shadow: 0 1px 1px rgba(255,255,255,0.3); }
+    .blindfold .piece-w, .blindfold .piece-b { opacity: 0; }
+
+    .coord-label {
+      position: absolute;
+      font-size: 10px;
+      font-weight: 800;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+    .coord-rank { top: 2px; left: 4px; }
+    .coord-file { bottom: 2px; right: 4px; }
+
+    /* Owl Coach Box */
+    .coach-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      width: 100%;
+      max-width: 460px;
+      margin-bottom: 16px;
+    }
+    .owl-avatar {
+      font-size: 44px;
+      background: var(--green);
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 0 var(--green-dark);
+      transition: transform 0.25s;
+    }
+    .owl-bounce { transform: scale(1.15) rotate(-6deg); }
+    .speech-bubble { font-size: 0.95rem; line-height: 1.4; }
+    .coach-name { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--green); font-weight: 800; margin-bottom: 2px; }
+
+    /* Side Control Panel */
+    .side-panel {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    h2 { font-size: 1.15rem; color: var(--text); }
+    p.sub { font-size: 0.9rem; color: var(--muted); line-height: 1.4; }
+
+    .btn {
+      background: var(--green);
+      color: #fff;
+      border: none;
+      border-bottom: 4px solid var(--green-dark);
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: transform 0.08s;
+      text-align: center;
+    }
+    .btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+    .btn.secondary { background: var(--blue); border-bottom-color: var(--blue-dark); }
+    .btn.neutral { background: #2c434e; border-bottom-color: #1f3038; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    select, input[type="text"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 2px solid var(--border);
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      width: 100%;
+    }
+    label { font-size: 0.82rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 4px; }
+
+    .lesson-item {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      padding: 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .lesson-item:hover { border-color: var(--green); }
+    .badge { background: var(--green); color: #fff; font-size: 0.75rem; padding: 3px 8px; border-radius: 8px; font-weight: 800; }
+
+    .move-log {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      height: 110px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .confetti {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      animation: popFade 1s ease forwards;
+    }
+    @keyframes popFade {
+      0% { opacity: 0; transform: scale(0.5); }
+      40% { opacity: 1; transform: scale(1.2); }
+      100% { opacity: 0; transform: scale(1.4) translateY(-20px); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">🦉 HootChess</div>
+  <div class="stats">
+    <div class="stat-pill streak">🔥 <span id="streakVal">3</span> Day Streak</div>
+    <div class="stat-pill xp">⚡ <span id="xpVal">120</span> XP</div>
+    <div class="stat-pill hearts">❤️ <span id="heartsVal">5</span></div>
+    <button class="tab-btn" id="soundToggle" onclick="toggleSound()">🔊 Sound: ON</button>
+  </div>
+</header>
+
+<nav id="navTabs">
+  <button class="tab-btn active" onclick="switchMode('lessons', this)">📚 Lessons</button>
+  <button class="tab-btn" onclick="switchMode('rush', this)">⏱️ Puzzle Rush</button>
+  <button class="tab-btn" onclick="switchMode('openings', this)">📖 Openings</button>
+  <button class="tab-btn" onclick="switchMode('play', this)">🤖 Play Bot</button>
+  <button class="tab-btn" onclick="switchMode('blindfold', this)">🙈 Blindfold Drill</button>
+  <button class="tab-btn" onclick="switchMode('sandbox', this)">🛠️ FEN & Review</button>
+  <button class="tab-btn" onclick="switchMode('themes', this)">🎨 Themes & Coach</button>
+</nav>
+
+<main>
+  <section class="board-wrapper" id="boardContainer">
+    <div class="coach-card">
+      <div class="owl-avatar" id="owlAvatar">🦉</div>
+      <div>
+        <div class="coach-name" id="coachPersonaLabel">Professor Hoot (Encouraging)</div>
+        <div class="speech-bubble" id="coachText">Welcome back! Pick a bite-sized lesson or test your tactics on the board.</div>
+      </div>
+    </div>
+
+    <div class="board" id="chessBoard"></div>
+  </section>
+
+  <aside class="side-panel" id="sidePanel"></aside>
+</main>
+
+<script>
+  // --- Audio Synthesizer (Web Audio API) ---
+  let soundEnabled = true;
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  function playTone(freq, type = 'sine', duration = 0.12) {
+    if (!soundEnabled) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+osc.stop(audioCtx.currentTime + duration);
+}
+function sfxMove() { playTone(320, 'triangle', 0.08); }
+function sfxSuccess() { playTone(523, 'sine', 0.12); setTimeout(() => playTone(659, 'sine', 0.18), 110); }
+function sfxError() { playTone(180, 'sawtooth', 0.22); }
+function toggleSound() {
+soundEnabled = !soundEnabled;
+document.getElementById('soundToggle').textContent = soundEnabled ? '🔊 Sound: ON' : '🔇 Sound: OFF';
+}
+// --- App State ---
+let game = new Chess();
+let currentMode = 'lessons';
+let selectedSq = null;
+let lastMove = null;
+let xp = 120;
+let streak = 3;
+let hearts = 5;
+let pieceTheme = 'classic';
+let coachPersona = 'encouraging';
+// Lesson & Puzzle Data
+const LESSONS = [
+{
+title: 'Unit 1: Back-Rank Checkmate',
+tag: '+25 XP',
+fen: '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1',
+solution: 'Ra8#',
+prompt: 'Black’s king is trapped behind its own pawns! Deliver checkmate in one move.'
+},
+{
+title: 'Unit 2: Royal Knight Fork',
+tag: '+30 XP',
+fen: '4k3/8/8/3q4/8/4N3/8/4K3 w - - 0 1',
+solution: 'Nxd5',
+prompt: 'Spot the winning tactic! Capture the undefended Black Queen.'
+},
+{
+title: 'Unit 3: Absolute Pin',
+tag: '+30 XP',
+fen: '4k3/4r3/8/8/8/8/4B3/4K2R w K - 0 1',
+solution: 'Bb5+',
+prompt: 'Give check with the bishop to force the king away or win material.'
+},
+{
+title: 'Unit 4: Scholar’s Mate Trap',
+tag: '+25 XP',
+fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+solution: 'Qxf7#',
+prompt: 'Both the Queen and Bishop eye f7. Finish the classic opening trap!'
+}
+];
+const OPENINGS = [
+{
+name: 'Italian Game (Giuoco Piano)',
+fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
+hint: 'White develops the bishop to c4, eyeing the weak f7 square.'
+},
+{
+name: 'Sicilian Defense',
+fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2',
+hint: 'Black fights for the center asymmetrically with 1...c5.'
+},
+{
+name: 'Queen’s Gambit',
+fen: 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2',
+hint: 'White offers the c4 wing pawn to deflect Black’s central d5 pawn.'
+}
+];
+let activePuzzle = LESSONS[0];
+let rushTimer = null;
+let rushSeconds = 60;
+let rushScore = 0;
+let targetCoord = 'e4';
+let blindfoldScore = 0;
+let botLevel = 'medium';
+let reviewHistory = [];
+let reviewIndex = 0;
+const PIECE_SETS = {
+classic: { p:'♟', r:'♜', n:'♞', b:'♝', q:'♛', k:'♚', P:'♙', R:'♖', N:'♘', B:'♗', Q:'♕', K:'♔' },
+bold:    { p:'♟', r:'♜', n:'♞', b:'♝', q:'♛', k:'♚', P:'♟', R:'♜', N:'♞', B:'♝', Q:'♛', K:'♚' }
+};
+const COACH_LINES = {
+encouraging: {
+name: 'Professor Hoot (Encouraging)',
+win: 'Brilliant move! You spotted that pattern like a true tactician!',
+fail: 'Not quite! Take a deep breath, look at all checks and captures, and try again.'
+},
+rival: {
+name: 'Grandmaster Talon (Dramatic Rival)',
+win: 'Hmph. Impressive... I admit I did not expect you to find that so quickly.',
+fail: 'Aha! A blunder! My victory is practically assured unless you focus!'
+},
+sarcastic: {
+name: 'Duchess Owlet (Sarcastic)',
+win: 'Oh look, you actually found the right square. Give yourself a gold star.',
+fail: 'Bold strategy. Completely wrong, of course, but very bold.'
+}
+};
+function sayCoach(msg, mood = 'neutral') {
+document.getElementById('coachPersonaLabel').textContent = COACH_LINES[coachPersona].name;
+document.getElementById('coachText').textContent = msg;
+const owl = document.getElementById('owlAvatar');
+owl.classList.remove('owl-bounce');
+void owl.offsetWidth;
+owl.classList.add('owl-bounce');
+if (mood === 'win') triggerCelebration();
+}
+function triggerCelebration() {
+const el = document.createElement('div');
+el.className = 'confetti';
+el.textContent = '🎉✨🦉✨🎉';
+document.getElementById('boardContainer').appendChild(el);
+setTimeout(() => el.remove(), 1000);
+}
+function updateStatsUI() {
+document.getElementById('xpVal').textContent = xp;
+document.getElementById('streakVal').textContent = streak;
+document.getElementById('heartsVal').textContent = hearts;
+}
+// --- Board Rendering ---
+function renderBoard() {
+const boardEl = document.getElementById('chessBoard');
+boardEl.innerHTML = '';
+const position = game.board();
+const files = ['a','b','c','d','e','f','g','h'];
+const legalMoves = selectedSq ? game.moves({ square: selectedSq, verbose: true }).map(m => m.to) : [];
+for (let r = 0; r < 8; r++) {
+for (let c = 0; c < 8; c++) {
+const sqName = files[c] + (8 - r);
+const sqEl = document.createElement('div');
+const isLight = (r + c) % 2 === 0;
+sqEl.className = sq ${isLight ? 'light' : 'dark'};
+if (selectedSq === sqName) sqEl.classList.add('selected');
+if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) sqEl.classList.add('last-move');
+if (legalMoves.includes(sqName)) sqEl.classList.add('hint');
+if (c === 0) {
+const rankLbl = document.createElement('span');
+rankLbl.className = 'coord-label coord-rank';
+rankLbl.textContent = 8 - r;
+sqEl.appendChild(rankLbl);
+}
+if (r === 7) {
+const fileLbl = document.createElement('span');
+fileLbl.className = 'coord-label coord-file';
+fileLbl.textContent = files[c];
+sqEl.appendChild(fileLbl);
+}
+const piece = position[r][c];
+if (piece) {
+const span = document.createElement('span');
+const key = piece.color === 'w' ? piece.type.toUpperCase() : piece.type.toLowerCase();
+span.textContent = PIECE_SETS[pieceTheme][key];
+span.className = piece.color === 'w' ? 'piece-w' : 'piece-b';
+sqEl.appendChild(span);
+}
+sqEl.onclick = () => handleSquareClick(sqName);
+boardEl.appendChild(sqEl);
+}
+}
+}
+// --- Interaction Logic ---
+function handleSquareClick(sq) {
+if (currentMode === 'blindfold') {
+if (sq === targetCoord) {
+sfxSuccess();
+blindfoldScore++;
+xp += 5;
+updateStatsUI();
+pickNewCoordinate();
+sayCoach(Spot on! Score: ${blindfoldScore}. Now find ${targetCoord.toUpperCase()}!, 'win');
+} else {
+sfxError();
+sayCoach(That was ${sq.toUpperCase()}. Look for ${targetCoord.toUpperCase()}!);
+}
+return;
+}
+if (currentMode === 'sandbox' && reviewHistory.length > 0 && reviewIndex < reviewHistory.length) {
+return;
+}
+if (!selectedSq) {
+const piece = game.get(sq);
+if (piece && piece.color === game.turn()) {
+selectedSq = sq;
+renderBoard();
+}
+return;
+}
+if (selectedSq === sq) {
+selectedSq = null;
+renderBoard();
+return;
+}
+const move = game.move({ from: selectedSq, to: sq, promotion: 'q' });
+selectedSq = null;
+if (!move) {
+const piece = game.get(sq);
+if (piece && piece.color === game.turn()) selectedSq = sq;
+renderBoard();
+return;
+}
+lastMove = move;
+sfxMove();
+renderBoard();
+handlePostMove(move);
+}
+function handlePostMove(move) {
+if (currentMode === 'lessons' || currentMode === 'rush') {
+if (move.san === activePuzzle.solution) {
+sfxSuccess();
+xp += 25;
+if (currentMode === 'rush') rushScore++;
+updateStatsUI();
+sayCoach(COACH_LINES[coachPersona].win, 'win');
+if (currentMode === 'rush') {
+setTimeout(() => loadRandomPuzzle(), 700);
+}
+} else {
+sfxError();
+hearts = Math.max(0, hearts - 1);
+updateStatsUI();
+sayCoach(COACH_LINES[coachPersona].fail);
+setTimeout(() => {
+game.undo();
+lastMove = null;
+renderBoard();
+}, 650);
+}
+} else if (currentMode === 'play') {
+updateMoveLog();
+if (game.game_over()) {
+sayCoach(game.in_checkmate() ? 'Checkmate! What a finish!' : 'Game drawn!', 'win');
+return;
+}
+setTimeout(makeAdaptiveBotMove, 350);
+} else if (currentMode === 'sandbox') {
+reviewHistory = game.history({ verbose: true });
+reviewIndex = reviewHistory.length;
+updateMoveLog();
+}
+}
+// --- Adaptive Bot ---
+function makeAdaptiveBotMove() {
+const moves = game.moves({ verbose: true });
+if (moves.length === 0) return;
+let chosen;
+if (botLevel === 'beginner') {
+chosen = moves[Math.floor(Math.random() * moves.length)];
+} else if (botLevel === 'medium') {
+const tactical = moves.filter(m => m.captured || m.san.includes('+'));
+chosen = tactical.length > 0
+? tactical[Math.floor(Math.random() * tactical.length)]
+: moves[Math.floor(Math.random() * moves.length)];
+} else {
+const val = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+moves.sort((a, b) => (val[b.captured] || 0) - (val[a.captured] || 0));
+chosen = moves[0];
+}
+game.move(chosen);
+lastMove = chosen;
+sfxMove();
+renderBoard();
+updateMoveLog();
+if (game.game_over()) {
+sayCoach(game.in_checkmate() ? 'Checkmate! Better luck next match!' : 'Draw game!');
+}
+}
+function updateMoveLog() {
+const logEl = document.getElementById('moveLog');
+if (!logEl) return;
+const hist = game.history();
+let out = '';
+for (let i = 0; i < hist.length; i += 2) {
+out += ${Math.floor(i/2)+1}. ${hist[i]} ${hist[i+1] || ''}  ;
+}
+logEl.textContent = out || 'No moves yet.';
+}
+// --- Mode Switcher & Side Panels ---
+function switchMode(mode, btnEl) {
+currentMode = mode;
+selectedSq = null;
+lastMove = null;
+clearInterval(rushTimer);
+document.getElementById('chessBoard').classList.remove('blindfold');
+if (btnEl) {
+document.querySelectorAll('nav .tab-btn').forEach(b => b.classList.remove('active'));
+btnEl.classList.add('active');
+}
+const panel = document.getElementById('sidePanel');
+if (mode === 'lessons') {
+loadLesson(0);
+panel.innerHTML = `
+Bite-Sized Tactics
+Select a lesson unit below and play the winning move on the board.
+${LESSONS.map((l, idx) => <div class="lesson-item" onclick="loadLesson(${idx})"> <strong>${l.title}</strong> <span class="badge">${l.tag}</span> </div>).join('')}
+; } else if (mode === 'rush') { rushSeconds = 60; rushScore = 0; loadRandomPuzzle(); panel.innerHTML = 
+⏱️ Timed Puzzle Rush
+Solve as many tactical puzzles as you can before the 60-second clock hits zero!
